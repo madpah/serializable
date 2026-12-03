@@ -95,7 +95,7 @@ jobs:
 
   static-code-analysis:
     name: Static Coding Analysis (py${{ matrix.python-version}} ${{ matrix.toxenv-factor }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -104,9 +104,11 @@ jobs:
           - # latest python
             python-version: '3.14'
             toxenv-factor: 'current'
+            os: ubuntu-latest
           - # lowest supported python
             python-version: '3.8'
             toxenv-factor: 'lowest'
+            os: ubuntu-24.04
     steps:
       - name: Checkout
         # see https://github.com/actions/checkout
