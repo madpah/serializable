@@ -48,11 +48,6 @@ from .formatters import BaseNameFormatter, CurrentFormatter
 from .helpers import BaseHelper
 from .xml import xs_normalizedString, xs_token
 
-# `Intersection` is still not implemented, so it is interim replaced by Union for any support
-# see section "Intersection" in https://peps.python.org/pep-0483/
-# see https://github.com/python/typing/issues/213
-from typing import Union as Intersection  # isort: skip
-
 # MUST import the whole thing to get some eval/hacks working for dynamic type detection.
 import typing  # noqa: F401 # isort: skip
 
@@ -1115,7 +1110,7 @@ class ObjectMetadataLibrary:
                        serialization_types: Iterable[SerializationType],
                        ignore_during_deserialization: Optional[Iterable[str]] = None,
                        ignore_unknown_during_deserialization: bool = False
-                       ) -> Intersection[Type[_T], Type[_JsonSerializable], Type[_XmlSerializable]]:
+                       ) -> Type[_T]:
         # param ignore_unknown_during_deserialization defaults to False, since we deserialize from JSON/XML
         # and both have mechanisms for arbitrary content that might be intended to pass to the constructors:
         # - JSON has `additionalProperties:true`
@@ -1268,7 +1263,7 @@ def serializable_class(
     serialization_types: Optional[Iterable[SerializationType]] = ...,
     ignore_during_deserialization: Optional[Iterable[str]] = ...,
     ignore_unknown_during_deserialization: bool = ...
-) -> Callable[[Type[_T]], Intersection[Type[_T], Type[_JsonSerializable], Type[_XmlSerializable]]]:
+) -> Callable[[Type[_T]], Type[_T]]:
     ...
 
 
@@ -1279,7 +1274,7 @@ def serializable_class(  # type:ignore[misc] # mypy on py37
     serialization_types: Optional[Iterable[SerializationType]] = ...,
     ignore_during_deserialization: Optional[Iterable[str]] = ...,
     ignore_unknown_during_deserialization: bool = ...
-) -> Intersection[Type[_T], Type[_JsonSerializable], Type[_XmlSerializable]]:
+) -> Type[_T]:
     ...
 
 
@@ -1289,10 +1284,7 @@ def serializable_class(
     serialization_types: Optional[Iterable[SerializationType]] = None,
     ignore_during_deserialization: Optional[Iterable[str]] = None,
     ignore_unknown_during_deserialization: bool = False
-) -> Union[
-    Callable[[Type[_T]], Intersection[Type[_T], Type[_JsonSerializable], Type[_XmlSerializable]]],
-    Intersection[Type[_T], Type[_JsonSerializable], Type[_XmlSerializable]]
-]:
+) -> Union[Callable[[Type[_T]], Type[_T]], Type[_T]]:
     """
     Decorator used to tell ``py_serializable`` that a class is to be included in (de-)serialization.
 
@@ -1311,7 +1303,7 @@ def serializable_class(
     if serialization_types is None:
         serialization_types = _DEFAULT_SERIALIZATION_TYPES
 
-    def decorate(kls: Type[_T]) -> Intersection[Type[_T], Type[_JsonSerializable], Type[_XmlSerializable]]:
+    def decorate(kls: Type[_T]) -> Type[_T]:
         ObjectMetadataLibrary.register_klass(
             klass=kls, custom_name=name, serialization_types=serialization_types or [],
             ignore_during_deserialization=ignore_during_deserialization,

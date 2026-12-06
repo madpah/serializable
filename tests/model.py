@@ -19,7 +19,7 @@ import re
 from datetime import date
 from decimal import Decimal
 from enum import Enum, unique
-from typing import Any, Dict, Iterable, List, Optional, Set, Type
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Optional, Set, Type
 from uuid import UUID, uuid4
 
 import py_serializable
@@ -506,6 +506,10 @@ ThePhoenixProject_attr_serialized_none = Book(
 )
 
 # endregion ThePhoenixProject_attr_serialized_none
+
+if TYPE_CHECKING:
+    serializable_chapter: Type[Chapter] = py_serializable.serializable_class(Chapter)
+    serializable_publisher: Type[Publisher] = py_serializable.serializable_class(name='publisher')(Publisher)
 
 if __name__ == '__main__':
     tpp_as_xml = ThePhoenixProject.as_xml()  # type:ignore[attr-defined]
