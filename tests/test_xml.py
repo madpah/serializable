@@ -18,18 +18,23 @@
 import logging
 import os
 from copy import deepcopy
+from io import StringIO
+from typing import Any
 
 from defusedxml import ElementTree as SafeElementTree
 
+import py_serializable
 from py_serializable.formatters import (
     CamelCasePropertyNameFormatter,
     CurrentFormatter,
     KebabCasePropertyNameFormatter,
     SnakeCasePropertyNameFormatter,
 )
+from py_serializable.helpers import BaseHelper
 from tests.base import FIXTURES_DIRECTORY, BaseTestCase, DeepCompareMixin
 from tests.model import (
     Book,
+    Chapter,
     SchemaVersion2,
     SchemaVersion3,
     SchemaVersion4,
@@ -306,9 +311,103 @@ class TestXml(BaseTestCase, DeepCompareMixin):
         with open(
             os.path.join(FIXTURES_DIRECTORY, 'the-phoenix-project_unknown_unignored_elements.xml')
         ) as fixture_xml:
-            with self.assertRaises(Exception) as err:
-                Book.from_xml(fixture_xml)
+            with self.assertLogs(logger, level=logging.ERROR) as logs:
+                with self.assertRaises(ValueError) as err:
+                    Book.from_xml(fixture_xml)
         self.assertRegex(str(err.exception), r'is not a known Property for')
+        self.assertIn('{https://example.com/foo}my-unknown-element', str(err.exception))
+        self.assertTrue(
+            any('{https://example.com/foo}my-unknown-element' in msg and 'isbnNumber' not in msg
+                for msg in logs.output),
+            f'Expected unknown element tag (not attribute name) in logs: {logs.output!r}'
+        )
+
+    def test_deserialize_unknown_element_without_attributes(self) -> None:
+        """regression test for https://github.com/madpah/serializable/issues/191"""
+        CurrentFormatter.formatter = CamelCasePropertyNameFormatter
+        xml = (
+            '<chapter>'
+            '<number>1</number>'
+            '<title>Intro</title>'
+            '<unknownElement>unexpected</unknownElement>'
+            '</chapter>'
+        )
+        with self.assertLogs(logger, level=logging.ERROR) as logs:
+            with self.assertRaises(ValueError) as err:
+                Chapter.from_xml(StringIO(xml))
+        self.assertIn('unknownElement', str(err.exception))
+        self.assertIn('unknown_element', str(err.exception))
+        self.assertIn('Chapter', str(err.exception))
+        self.assertRegex(str(err.exception), r'is not a known Property for')
+        self.assertTrue(
+            any('unknownElement/unknown_element' in msg for msg in logs.output),
+            f'Expected unknown element tag in error logs: {logs.output!r}'
+        )
+
+    def test_deserialize_unknown_nested_element_in_array(self) -> None:
+        """regression test for https://github.com/madpah/serializable/issues/191"""
+        CurrentFormatter.formatter = CamelCasePropertyNameFormatter
+        xml = (
+            '<book isbnNumber="978-1942788294">'
+            '<chapters>'
+            '<chapter>'
+            '<number>1</number>'
+            '<unknownNestedElement>unexpected</unknownNestedElement>'
+            '</chapter>'
+            '</chapters>'
+            '</book>'
+        )
+        with self.assertLogs(logger, level=logging.ERROR) as logs:
+            with self.assertRaises(ValueError) as err:
+                Book.from_xml(StringIO(xml))
+        self.assertIn('unknownNestedElement', str(err.exception))
+        self.assertIn('Chapter', str(err.exception))
+        self.assertRegex(str(err.exception), r'is not a known Property for')
+        self.assertTrue(
+            any('unknownNestedElement/unknown_nested_element' in msg for msg in logs.output),
+            f'Expected unknown nested element tag in error logs: {logs.output!r}'
+        )
+
+    def test_deserialize_unknown_nested_element_same_raw_and_decoded_name(self) -> None:
+        """regression test for https://github.com/madpah/serializable/issues/191"""
+        CurrentFormatter.formatter = CamelCasePropertyNameFormatter
+        xml = (
+            '<chapter>'
+            '<unknown>unexpected</unknown>'
+            '</chapter>'
+        )
+        with self.assertLogs(logger, level=logging.ERROR):
+            with self.assertRaises(ValueError) as err:
+                Chapter.from_xml(StringIO(xml))
+        self.assertEqual('unknown is not a known Property for tests.model.Chapter', str(err.exception))
+
+    def test_deserialize_attribute_error_without_attributes(self) -> None:
+        """regression test for unbound `v` on AttributeError in from_xml()"""
+        class _FailingHelper(BaseHelper):
+            @classmethod
+            def deserialize(cls, o: Any) -> str:
+                raise AttributeError('simulated attribute failure')
+
+        @py_serializable.serializable_class
+        class _ModelWithFailingHelper:
+            def __init__(self, *, value: str) -> None:
+                self._value = value
+
+            @property
+            @py_serializable.type_mapping(_FailingHelper)
+            def value(self) -> str:
+                return self._value
+
+        xml = '<model><value>abc</value></model>'
+        with self.assertLogs(logger, level=logging.ERROR) as logs:
+            with self.assertRaises(AttributeError) as err:
+                _ModelWithFailingHelper.from_xml(StringIO(xml))
+        self.assertIn('There was an AttributeError deserializing XML', str(err.exception))
+        self.assertIn('simulated attribute failure', str(err.exception))
+        self.assertTrue(
+            any('There was an AttributeError deserializing XML' in msg for msg in logs.output),
+            f'Expected XML AttributeError message in logs: {logs.output!r}'
+        )
 
 
 # endregion test_deserialize
