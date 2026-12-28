@@ -654,8 +654,9 @@ class _XmlSerializable(Protocol):
                     _logger.debug('Ignoring %s when deserializing %s.%s', decoded_k, cls.__module__, cls.__qualname__)
                     continue
                 _logger.error('Unexpected key %s/%s in data being serialized to %s.%s',
-                              k, decoded_k, cls.__module__, cls.__qualname__)
-                raise ValueError(f'{decoded_k} is not a known Property for {cls.__module__}.{cls.__qualname__}')
+                              child_e.tag, decoded_k, cls.__module__, cls.__qualname__)
+                key_label = f'{child_e.tag}/{decoded_k}' if child_e.tag != decoded_k else decoded_k
+                raise ValueError(f'{key_label} is not a known Property for {cls.__module__}.{cls.__qualname__}')
 
             try:
                 _logger.debug('Handling %s', prop_info)
@@ -715,10 +716,10 @@ class _XmlSerializable(Protocol):
                     else:
                         _data[decoded_k] = prop_info.concrete_type(child_e.text)
             except AttributeError as e:
-                _logger.exception('There was an AttributeError deserializing JSON to %s.\n'
+                _logger.exception('There was an AttributeError deserializing XML to %s.\n'
                                   'The Property is: %s\n'
                                   'The Value was: %s\n',
-                                  cls, prop_info, v)
+                                  cls, prop_info, child_e)
                 raise AttributeError('There was an AttributeError deserializing XML '
                                      f'to {cls} the Property {prop_info}: {e}') from e
 
