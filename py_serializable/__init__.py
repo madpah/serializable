@@ -815,7 +815,7 @@ class ObjectMetadataLibrary:
         (de-)serialization.
         """
 
-        _ARRAY_TYPES = {'List': List, 'Set': Set, 'SortedSet': Set}
+        _ARRAY_TYPES = {'list': List, 'set': Set, 'List': List, 'Set': Set, 'SortedSet': Set}
         _SORTED_CONTAINERS_TYPES = {'SortedList': List, 'SortedSet': Set}
         _PRIMITIVE_TYPES = (bool, int, float, str)
 
@@ -1038,13 +1038,13 @@ class ObjectMetadataLibrary:
                     self._is_optional = type(None) in self.type_.__args__
 
                 if self.is_optional:
-                    t, n = self.type_.__args__
-                    if getattr(t, '_name', None) in self._ARRAY_TYPES:
+                    t = next(a for a in self.type_.__args__ if a is not type(None))
+                    if self._is_array_type(t):
                         self._is_array = True
                         t, = t.__args__
                     self._concrete_type = t
                 else:
-                    if getattr(self.type_, '_name', None) in self._ARRAY_TYPES:
+                    if self._is_array_type(self.type_):
                         self._is_array = True
                         self._concrete_type, = self.type_.__args__
                     else:
@@ -1058,9 +1058,25 @@ class ObjectMetadataLibrary:
             if self._deferred_type_parsing:
                 self._deferred_type_parsing = False
 
+        @classmethod
+        def _is_array_type(cls, t_: Any) -> bool:
+            if getattr(t_, '_name', None) in cls._ARRAY_TYPES:
+                return True
+            origin = getattr(t_, '__origin__', None)
+            return getattr(origin, '__name__', None) in cls._ARRAY_TYPES
+
+        @classmethod
+        def _has_string_arg(cls, t_: Any) -> bool:
+            return any(
+                isinstance(arg, str) or cls._has_string_arg(arg)
+                for arg in getattr(t_, '__args__', ())
+            )
+
         def _handle_forward_ref(self, t_: Any) -> Any:
             if 'ForwardRef' in str(t_):
                 return str(t_).replace("ForwardRef('", '"').replace("')", '"')
+            elif self._has_string_arg(t_):
+                return str(t_)
             else:
                 return t_
 
