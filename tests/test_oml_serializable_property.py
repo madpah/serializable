@@ -15,12 +15,44 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) Paul Horton. All Rights Reserved.
 import datetime
+import json
+import sys
+from io import StringIO
 from typing import List, Optional, Set
-from unittest import TestCase
+from unittest import TestCase, skipIf
 
-from py_serializable import ObjectMetadataLibrary
+import py_serializable
+from py_serializable import ObjectMetadataLibrary, XmlArraySerializationType
 from py_serializable.helpers import Iso8601Date
 from tests.model import BookEdition
+
+if sys.version_info >= (3, 9):
+    @py_serializable.serializable_class
+    class _DeferredNativeContainer:
+
+        def __init__(self, *, items: Optional[list['_DeferredNativeItem']] = None) -> None:
+            self._items = list(items or ())
+
+        @property
+        @py_serializable.xml_array(XmlArraySerializationType.FLAT, 'item')
+        def items(self) -> list['_DeferredNativeItem']:
+            return self._items
+
+    @py_serializable.serializable_class
+    class _DeferredNativeItem:
+
+        def __init__(self, *, label: str) -> None:
+            self._label = label
+
+        @property
+        def label(self) -> str:
+            return self._label
+
+        def __eq__(self, other: object) -> bool:
+            return isinstance(other, _DeferredNativeItem) and other.label == self.label
+
+        def __hash__(self) -> int:
+            return hash(self.label)
 
 
 class TestOmlSerializableProperty(TestCase):
@@ -136,3 +168,185 @@ class TestOmlSerializableProperty(TestCase):
         self.assertFalse(sp.is_xml_attribute)
         self.assertFalse(sp.is_primitive_type())
         self.assertTrue(sp.is_helper_type())
+
+    def test_string_native_list_primitive(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='names', prop_type='list[str]', custom_names={}
+        )
+        self.assertEqual(sp.name, 'names')
+        self.assertEqual(sp.type_, List[str])
+        self.assertEqual(sp.concrete_type, str)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertFalse(sp.is_optional)
+        self.assertTrue(sp.is_primitive_type())
+
+    def test_string_native_set_primitive(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='names', prop_type='set[str]', custom_names={}
+        )
+        self.assertEqual(sp.name, 'names')
+        self.assertEqual(sp.type_, Set[str])
+        self.assertEqual(sp.concrete_type, str)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertFalse(sp.is_optional)
+        self.assertTrue(sp.is_primitive_type())
+
+    def test_string_optional_native_list_primitive(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='names', prop_type='Optional[list[str]]', custom_names={}
+        )
+        self.assertEqual(sp.name, 'names')
+        self.assertEqual(sp.type_, List[str])
+        self.assertEqual(sp.concrete_type, str)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertTrue(sp.is_optional)
+        self.assertTrue(sp.is_primitive_type())
+
+    def test_string_native_set_model(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='editions', prop_type="set['BookEdition']", custom_names={}
+        )
+        self.assertEqual(sp.name, 'editions')
+        self.assertEqual(sp.type_, Set[BookEdition])
+        self.assertEqual(sp.concrete_type, BookEdition)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertFalse(sp.is_optional)
+        self.assertFalse(sp.is_primitive_type())
+
+    def test_string_optional_native_set_model(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='editions', prop_type='Optional[set[BookEdition]]', custom_names={}
+        )
+        self.assertEqual(sp.name, 'editions')
+        self.assertEqual(sp.type_, Set[BookEdition])
+        self.assertEqual(sp.concrete_type, BookEdition)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertTrue(sp.is_optional)
+        self.assertFalse(sp.is_primitive_type())
+
+    @skipIf(sys.version_info < (3, 9), 'PEP 585 native collection types require Python >= 3.9')
+    def test_native_list_primitive(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='names', prop_type=list[str], custom_names={}
+        )
+        self.assertEqual(sp.name, 'names')
+        self.assertEqual(sp.type_, list[str])
+        self.assertEqual(sp.concrete_type, str)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertFalse(sp.is_optional)
+        self.assertTrue(sp.is_primitive_type())
+
+    @skipIf(sys.version_info < (3, 9), 'PEP 585 native collection types require Python >= 3.9')
+    def test_native_set_primitive(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='names', prop_type=set[str], custom_names={}
+        )
+        self.assertEqual(sp.name, 'names')
+        self.assertEqual(sp.type_, set[str])
+        self.assertEqual(sp.concrete_type, str)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertFalse(sp.is_optional)
+        self.assertTrue(sp.is_primitive_type())
+
+    @skipIf(sys.version_info < (3, 9), 'PEP 585 native collection types require Python >= 3.9')
+    def test_optional_native_list_primitive(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='names', prop_type=Optional[list[str]], custom_names={}
+        )
+        self.assertEqual(sp.name, 'names')
+        self.assertEqual(sp.type_, Optional[list[str]])
+        self.assertEqual(sp.concrete_type, str)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertTrue(sp.is_optional)
+        self.assertTrue(sp.is_primitive_type())
+
+    @skipIf(sys.version_info < (3, 9), 'PEP 585 native collection types require Python >= 3.9')
+    def test_optional_native_set_model(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='editions', prop_type=Optional[set[BookEdition]], custom_names={}
+        )
+        self.assertEqual(sp.name, 'editions')
+        self.assertEqual(sp.type_, Optional[set[BookEdition]])
+        self.assertEqual(sp.concrete_type, BookEdition)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertTrue(sp.is_optional)
+        self.assertFalse(sp.is_primitive_type())
+
+    @skipIf(sys.version_info < (3, 9), 'PEP 585 native collection types require Python >= 3.9')
+    def test_native_set_forward_ref_model(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='editions', prop_type=set['BookEdition'], custom_names={}
+        )
+        self.assertEqual(sp.name, 'editions')
+        self.assertEqual(sp.type_, Set[BookEdition])
+        self.assertEqual(sp.concrete_type, BookEdition)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertFalse(sp.is_optional)
+        self.assertFalse(sp.is_primitive_type())
+
+    @skipIf(sys.version_info < (3, 9), 'PEP 585 native collection types require Python >= 3.9')
+    def test_optional_native_list_forward_ref_model(self) -> None:
+        sp = ObjectMetadataLibrary.SerializableProperty(
+            prop_name='editions', prop_type=Optional[list['BookEdition']], custom_names={}
+        )
+        self.assertEqual(sp.name, 'editions')
+        self.assertEqual(sp.type_, List[BookEdition])
+        self.assertEqual(sp.concrete_type, BookEdition)
+        self.assertTrue(sp.is_array)
+        self.assertFalse(sp.is_enum)
+        self.assertTrue(sp.is_optional)
+        self.assertFalse(sp.is_primitive_type())
+
+    @skipIf(sys.version_info < (3, 9), 'PEP 585 native collection types require Python >= 3.9')
+    def test_native_collections_roundtrip(self) -> None:
+        @py_serializable.serializable_class
+        class NativeShelf:
+
+            def __init__(self, *, tags: Optional[set[str]] = None,
+                         editions: Optional[list[BookEdition]] = None) -> None:
+                self._tags = set(tags or ())
+                self._editions = list(editions or ())
+
+            @property
+            @py_serializable.xml_array(XmlArraySerializationType.NESTED, 'tag')
+            def tags(self) -> set[str]:
+                return self._tags
+
+            @property
+            @py_serializable.xml_array(XmlArraySerializationType.FLAT, 'edition')
+            def editions(self) -> list[BookEdition]:
+                return self._editions
+
+        shelf = NativeShelf(
+            tags={'alpha'},
+            editions=[BookEdition(number=1, name='First')],
+        )
+        loaded_json = NativeShelf.from_json(json.loads(shelf.as_json()))
+        self.assertIsNotNone(loaded_json)
+        assert loaded_json is not None
+        self.assertEqual(set(loaded_json.tags), {'alpha'})
+        self.assertEqual(loaded_json.editions, [BookEdition(number=1, name='First')])
+
+        loaded_xml = NativeShelf.from_xml(StringIO(str(shelf.as_xml())))
+        self.assertIsNotNone(loaded_xml)
+        assert loaded_xml is not None
+        self.assertEqual(set(loaded_xml.tags), {'alpha'})
+        self.assertEqual(loaded_xml.editions, [BookEdition(number=1, name='First')])
+
+    @skipIf(sys.version_info < (3, 9), 'PEP 585 native collection types require Python >= 3.9')
+    def test_native_deferred_forward_ref_roundtrip(self) -> None:
+        container = _DeferredNativeContainer(items=[_DeferredNativeItem(label='one')])
+        loaded_json = _DeferredNativeContainer.from_json(json.loads(container.as_json()))
+        self.assertIsNotNone(loaded_json)
+        assert loaded_json is not None
+        self.assertEqual(loaded_json.items, [_DeferredNativeItem(label='one')])
